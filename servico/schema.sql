@@ -61,6 +61,13 @@ do $$ begin
     alter table nfe.pedidos_ciencia add constraint pedidos_ciencia_cnpj_fmt check (cnpj_interessado ~ '^[0-9]{14}$');
 exception when duplicate_object then null; end $$;
 
+-- Tipo do evento pedido: 'ciencia' (prazo de 10 dias da emissao) ou 'confirmacao' (Confirmacao da Operacao,
+-- 180 dias; o app pede quando a loja informa o numero da NF na entrada = mercadoria recebida).
+alter table nfe.pedidos_ciencia add column if not exists tipo text not null default 'ciencia';
+do $$ begin
+    alter table nfe.pedidos_ciencia add constraint pedidos_ciencia_tipo_ck check (tipo in ('ciencia', 'confirmacao'));
+exception when duplicate_object then null; end $$;
+
 -- Gatilho: pedido pendente novo (ou reaberto) avisa o servico na hora (LISTEN nfe_pedidos_ciencia).
 create or replace function nfe.avisar_pedido_ciencia() returns trigger language plpgsql as $$
 begin

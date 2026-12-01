@@ -134,12 +134,14 @@ def gravar(pasta: Path, cnpj: str, db_url: str) -> dict:
 
 # cStat do evento de ciencia: 135/136 registrado; 573 ja existia (duplicidade) — ambos = feito.
 _CIENCIA_OK = {"135", "136", "573"}
+# Eventos que a UI pode pedir: ciencia (10 dias) ou confirmacao da operacao (180 dias). Mesmos cStat de sucesso.
+_TIPOS_PEDIDO = {"ciencia", "confirmacao"}
 MAX_BUSCAS = 3
 TIMEOUT_SEFAZ_S = 180
 
 
 def processar_pedidos_ciencia(empresa: str, cnpj: str, dados: Path, env: dict, db_url: str) -> dict:
-    """Registra a ciencia SO das chaves pedidas pela UI (status 'pendente') desta empresa."""
+    """Registra o evento (ciencia ou confirmacao, coluna tipo) SO das chaves pedidas pela UI (status 'pendente') desta empresa."""
     cont = {"feito": 0, "erro": 0}
     with psycopg.connect(db_url, autocommit=True) as con:
         # Sem a nota como 'resumo' desta empresa no banco, nao manifesta: erro sem chamar a SEFAZ.
@@ -148,12 +150,14 @@ def processar_pedidos_ciencia(empresa: str, cnpj: str, dados: Path, env: dict, d
             "processado_em = now() where p.cnpj_interessado = %s and p.status = 'pendente' and not exists ("
             "select 1 from nfe.documentos d where d.cnpj_interessado = p.cnpj_interessado and d.chave = p.chave "
             "and d.tipo = 'resumo')", (cnpj,))
-        pendentes = [r[0] for r in con.execute(
-            "select chave from nfe.pedidos_ciencia where cnpj_interessado = %s and status = 'pendente' "
-            "order by solicitado_em", (cnpj,))]
-        for chave in pendentes:
+        pendentes = con.execute(
+            "select chave, tipo from nfe.pedidos_ciencia where cnpj_interessado = %s and status = 'pendente' "
+            "order by solicitado_em", (cnpj,)).fetchall()
+        for chave, tipo in pendentes:
+            # tipo vem do pedido (check no banco): 'ciencia' ou 'confirmacao'; qualquer outro valor nao manifesta.
+            evento_tipo = tipo if tipo in _TIPOS_PEDIDO else "ciencia"
             proc = subprocess.run(
-                [sys.executable, "-m", "nfe_sync.cli", "--producao", "manifestar", empresa, "ciencia", chave],
+                [sys.executable, "-m", "nfe_sync.cli", "--producao", "manifestar", empresa, evento_tipo, chave],
                 cwd=dados, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT_SEFAZ_S)
             saida = proc.stdout + proc.stderr
             print(saida, end="", flush=True)
