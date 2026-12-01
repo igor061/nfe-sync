@@ -283,7 +283,7 @@ def test_main_certificado_por_nfe_cert(ambiente, monkeypatch, cert_env, esperado
 
 # ---------- AC6: pedidos de ciencia vindos da UI ----------
 
-def _pedido(db, chave, status="pendente", cnpj=CNPJ, com_doc=True):
+def _pedido(db, chave, status="pendente", cnpj=CNPJ, com_doc=True, tipo=None):
     import psycopg
     with psycopg.connect(db, autocommit=True) as con:
         if com_doc:
@@ -291,6 +291,8 @@ def _pedido(db, chave, status="pendente", cnpj=CNPJ, com_doc=True):
                         "values (%s,%s,'resumo','a','<x/>') on conflict do nothing", (cnpj, chave))
         con.execute("insert into nfe.pedidos_ciencia (cnpj_interessado, chave, solicitado_por, status) "
                     "values (%s, %s, 'teste@x', %s)", (cnpj, chave, status))
+        if tipo:
+            con.execute("update nfe.pedidos_ciencia set tipo = %s where cnpj_interessado = %s and chave = %s", (tipo, cnpj, chave))
 
 
 def _fake_manifestar(monkeypatch, saidas, chamadas):
@@ -320,6 +322,24 @@ def test_ciencia_so_das_chaves_pedidas_e_pendentes(db, monkeypatch, tmp_path):
     st = dict((r[0], (r[1], r[2])) for r in _consulta(db, "select chave, status, cstat from nfe.pedidos_ciencia"))
     assert st[k_ok] == ("feito", "135") and st[k_dup] == ("feito", "573") and st[k_erro] == ("erro", "650")
     assert st[k_feito] == ("feito", None) and st[k_outra] == ("pendente", None)
+
+
+def test_pedido_de_confirmacao_manifesta_confirmacao_e_ciencia_continua_padrao(db, monkeypatch, tmp_path):
+    k_conf, k_cie = "7" * 44, "8" * 44
+    _pedido(db, k_conf, tipo="confirmacao"); _pedido(db, k_cie)
+    chamadas = []
+    _fake_manifestar(monkeypatch, {k_conf: "  cStat=135  Evento registrado\n", k_cie: "  cStat=135  Evento registrado\n"}, chamadas)
+    assert rodar.processar_pedidos_ciencia("DROCER", CNPJ, tmp_path, {}, db) == {"feito": 2, "erro": 0}
+    por = {c[0][-1]: c[0][-2] for c in chamadas}
+    assert por == {k_conf: "confirmacao", k_cie: "ciencia"}
+    # confirmacao feita entra na busca do XML pela chave como a ciencia
+    assert rodar.ha_pedidos_a_fazer(CNPJ, db) is True
+
+
+def test_pedidos_ciencia_recusa_tipo_desconhecido(db):
+    import psycopg
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _pedido(db, "9" * 44, tipo="desconhecimento")
 
 
 def test_ciencia_saida_sem_cstat_vira_erro(db, monkeypatch, tmp_path):
