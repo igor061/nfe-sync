@@ -11,17 +11,19 @@ def cmd_inutilizar(args):
 
     print(f"Empresa: {empresa.nome} (CNPJ {cnpj})")
     print(f"Ambiente: {'Homologacao' if empresa.homologacao else 'Producao'}")
+    modelo = getattr(args, "modelo", "nfe")
+    print(f"Modelo: {'NFC-e (65)' if modelo == 'nfce' else 'NF-e (55)'}")
     print(f"Serie: {args.serie}")
     print(f"Faixa: {args.inicio} a {args.fim}")
     print(f"Justificativa: {args.justificativa}")
     print()
 
     from ..inutilizacao import inutilizar
-    resultado = inutilizar(empresa, args.serie, args.inicio, args.fim, args.justificativa)
+    resultado = inutilizar(empresa, args.serie, args.inicio, args.fim, args.justificativa, modelo=modelo)
 
-    _salvar_log_xml(resultado.xml_resposta, "inutilizacao", f"{cnpj}-serie{args.serie}-{args.inicio}-{args.fim}")
+    _salvar_log_xml(resultado.xml_resposta, "inutilizacao", f"{cnpj}-{modelo}-serie{args.serie}-{args.inicio}-{args.fim}")
     os.makedirs("xml/inutilizacao", exist_ok=True)
-    arquivo = f"xml/inutilizacao/inut-serie{args.serie}-{args.inicio}-{args.fim}.xml"
+    arquivo = f"xml/inutilizacao/inut-{modelo}-serie{args.serie}-{args.inicio}-{args.fim}.xml"
     with open(arquivo, "w") as f:
         f.write(resultado.xml)
 
@@ -43,12 +45,13 @@ class InutilizacaoBlueprint(CliBlueprint):
             "inutilizar",
             parents=parents,
             help=argparse.SUPPRESS,
-            description="Inutiliza uma faixa de numeros de NF-e na SEFAZ.",
+            description="Inutiliza uma faixa de numeros de NF-e (55) ou NFC-e (65) na SEFAZ.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="Exemplo:\n  nfe-sync inutilizar MINHAEMPRESA --serie 1 --inicio 5 --fim 8 --justificativa 'Numeracao nao utilizada'",
         )
         p.add_argument("empresa", help="Nome da empresa (secao no nfe-sync.conf.ini)")
-        p.add_argument("--serie", required=True, help="Serie da NF-e")
+        p.add_argument("--serie", required=True, help="Serie da nota")
+        p.add_argument("--modelo", choices=["nfe", "nfce"], default="nfe", help="nfe (55, padrao) ou nfce (65)")
         p.add_argument("--inicio", required=True, type=int, help="Numero inicial da faixa")
         p.add_argument("--fim", required=True, type=int, help="Numero final da faixa")
         p.add_argument("--justificativa", required=True, help="Justificativa da inutilizacao (minimo 15 caracteres)")

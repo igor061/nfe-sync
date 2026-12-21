@@ -13,7 +13,13 @@ def inutilizar(
     num_ini: int,
     num_fim: int,
     justificativa: str,
+    modelo: str = "nfe",
 ) -> ResultadoInutilizacao:
+    """modelo: "nfe" (55) ou "nfce" (65)."""
+    if modelo not in ("nfe", "nfce"):
+        raise NfeValidationError(
+            f"[{empresa.nome}] modelo deve ser 'nfe' ou 'nfce' (recebeu {modelo!r})."
+        )
     if len(justificativa) < 15:
         raise NfeValidationError(
             f"[{empresa.nome}] Justificativa deve ter no minimo 15 caracteres "
@@ -31,7 +37,7 @@ def inutilizar(
 
     xml_resp, xml_resp_str = chamar_sefaz(
         empresa, "inutilizacao",
-        modelo="nfe", cnpj=cnpj,
+        modelo=modelo, cnpj=cnpj,
         numero_inicial=num_ini, numero_final=num_fim,
         justificativa=justificativa, serie=serie,
     )

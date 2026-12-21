@@ -43,3 +43,41 @@ class TestInutilizarSefaz:
             justificativa=JUSTIFICATIVA_VALIDA, serie="1",
         )
         assert isinstance(resultado, ResultadoInutilizacao)
+
+
+class TestInutilizarModelo:
+    def _xml(self):
+        from pynfe.utils import etree
+        b = (b'<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe"><infInut><cStat>102</cStat>'
+             b'<xMotivo>Inutilizacao de numero homologado</xMotivo><nProt>153260000000001</nProt></infInut></retInutNFe>')
+        return etree.fromstring(b), b.decode()
+
+    def test_nfce_passa_modelo_65(self, empresa_sul):
+        with patch("nfe_sync.inutilizacao.chamar_sefaz", return_value=self._xml()) as mock_chamar:
+            resultado = inutilizar(empresa_sul, "5", 2513, 2513, JUSTIFICATIVA_VALIDA, modelo="nfce")
+        assert mock_chamar.call_args.kwargs["modelo"] == "nfce"
+        assert mock_chamar.call_args.kwargs["serie"] == "5"
+        assert resultado.sucesso and resultado.protocolo == "153260000000001"
+
+    def test_padrao_continua_nfe(self, empresa_sul):
+        with patch("nfe_sync.inutilizacao.chamar_sefaz", return_value=self._xml()) as mock_chamar:
+            inutilizar(empresa_sul, "1", 10, 10, JUSTIFICATIVA_VALIDA)
+        assert mock_chamar.call_args.kwargs["modelo"] == "nfe"
+
+    def test_modelo_invalido(self, empresa_sul):
+        with pytest.raises(NfeValidationError, match="modelo"):
+            inutilizar(empresa_sul, "1", 10, 10, JUSTIFICATIVA_VALIDA, modelo="57")
+
+
+def test_cli_aceita_modelo_nfce():
+    import argparse
+    from nfe_sync.commands.inutilizacao import InutilizacaoBlueprint
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers()
+    InutilizacaoBlueprint().register(sub, parser)
+    args = parser.parse_args(["inutilizar", "X", "--serie", "5", "--inicio", "1", "--fim", "1",
+                              "--justificativa", JUSTIFICATIVA_VALIDA, "--modelo", "nfce"])
+    assert args.modelo == "nfce"
+    args = parser.parse_args(["inutilizar", "X", "--serie", "5", "--inicio", "1", "--fim", "1",
+                              "--justificativa", JUSTIFICATIVA_VALIDA])
+    assert args.modelo == "nfe"
