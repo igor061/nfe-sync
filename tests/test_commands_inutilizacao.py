@@ -77,3 +77,34 @@ class TestCmdInutilizarExitCode:
         out = capsys.readouterr().out
         assert "266" in out
         assert "RESULTADO" in out
+
+
+class TestJustificativaPadraoNfce:
+    def _rodar(self, empresa_sul, argv):
+        import argparse
+        from nfe_sync.commands import inutilizacao as cmd
+        parser = argparse.ArgumentParser()
+        sub = parser.add_subparsers()
+        cmd.InutilizacaoBlueprint().register(sub, parser)
+        args = parser.parse_args(argv)
+        res = _make_resultado(True, "102", "Inutilizacao de numero homologado")
+        with patch("nfe_sync.commands.inutilizacao._carregar", return_value=(empresa_sul, {})), \
+             patch("nfe_sync.inutilizacao.inutilizar", return_value=res) as mock_inut, \
+             patch("nfe_sync.commands.inutilizacao._salvar_log_xml"), \
+             patch("builtins.open", MagicMock()), patch("os.makedirs"):
+            args.func(args)
+        return mock_inut
+
+    def test_nfce_sem_justificativa_usa_padrao(self, empresa_sul):
+        from nfe_sync.commands.inutilizacao import JUSTIFICATIVA_PADRAO_NFCE
+        m = self._rodar(empresa_sul, ["inutilizar", "X", "--modelo", "nfce", "--serie", "5", "--inicio", "1", "--fim", "1"])
+        assert m.call_args.args[4] == JUSTIFICATIVA_PADRAO_NFCE
+
+    def test_nfce_com_justificativa_respeita(self, empresa_sul):
+        m = self._rodar(empresa_sul, ["inutilizar", "X", "--modelo", "nfce", "--serie", "5", "--inicio", "1", "--fim", "1", "--justificativa", "Outra justificativa qualquer"])
+        assert m.call_args.args[4] == "Outra justificativa qualquer"
+
+    def test_nfe_sem_justificativa_erro(self, empresa_sul):
+        with pytest.raises(SystemExit) as e:
+            self._rodar(empresa_sul, ["inutilizar", "X", "--serie", "1", "--inicio", "1", "--fim", "1"])
+        assert e.value.code == 2
