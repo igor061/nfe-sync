@@ -5,7 +5,7 @@ import sys
 from . import CliBlueprint, _carregar, _salvar_log_xml
 
 
-JUSTIFICATIVA_PADRAO_NFCE = "Falho no envia da NFCe outra numeracao foi utilizada"
+JUSTIFICATIVA_PADRAO_NFCE = "Falha no envio da NFC-e, outra numeracao foi utilizada"
 
 
 def cmd_inutilizar(args):
