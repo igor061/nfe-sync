@@ -5,6 +5,9 @@ import sys
 from . import CliBlueprint, _carregar, _salvar_log_xml
 
 
+JUSTIFICATIVA_PADRAO_NFCE = "Falho no envia da NFCe outra numeracao foi utilizada"
+
+
 def cmd_inutilizar(args):
     empresa, estado = _carregar(args)
     cnpj = empresa.emitente.cnpj
@@ -12,6 +15,11 @@ def cmd_inutilizar(args):
     print(f"Empresa: {empresa.nome} (CNPJ {cnpj})")
     print(f"Ambiente: {'Homologacao' if empresa.homologacao else 'Producao'}")
     modelo = getattr(args, "modelo", "nfe")
+    if not args.justificativa:
+        if modelo != "nfce":
+            print("Erro: --justificativa e obrigatoria para NF-e (modelo 55).")
+            sys.exit(2)
+        args.justificativa = JUSTIFICATIVA_PADRAO_NFCE
     print(f"Modelo: {'NFC-e (65)' if modelo == 'nfce' else 'NF-e (55)'}")
     print(f"Serie: {args.serie}")
     print(f"Faixa: {args.inicio} a {args.fim}")
@@ -54,5 +62,5 @@ class InutilizacaoBlueprint(CliBlueprint):
         p.add_argument("--modelo", choices=["nfe", "nfce"], default="nfe", help="nfe (55, padrao) ou nfce (65)")
         p.add_argument("--inicio", required=True, type=int, help="Numero inicial da faixa")
         p.add_argument("--fim", required=True, type=int, help="Numero final da faixa")
-        p.add_argument("--justificativa", required=True, help="Justificativa da inutilizacao (minimo 15 caracteres)")
+        p.add_argument("--justificativa", default=None, help="Justificativa (minimo 15 caracteres). Obrigatoria para NF-e; na NFC-e o padrao e: " + JUSTIFICATIVA_PADRAO_NFCE)
         p.set_defaults(func=cmd_inutilizar)
