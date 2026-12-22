@@ -77,3 +77,45 @@ class TestCmdInutilizarExitCode:
         out = capsys.readouterr().out
         assert "266" in out
         assert "RESULTADO" in out
+
+
+class TestJustificativaPadraoNfce:
+    """TK-801: NFC-e sem --justificativa usa o texto padrao; NF-e continua exigindo."""
+
+    def _rodar(self, empresa, args):
+        from nfe_sync.commands.inutilizacao import cmd_inutilizar
+        resultado = _make_resultado(True, "102", "Inutilizacao de numero homologado")
+        with patch("nfe_sync.commands.inutilizacao._carregar", return_value=(empresa, {})), \
+             patch("nfe_sync.inutilizacao.inutilizar", return_value=resultado) as inut, \
+             patch("nfe_sync.commands.inutilizacao._salvar_log_xml"), \
+             patch("nfe_sync.commands.inutilizacao.os.makedirs"), \
+             patch("builtins.open", MagicMock()):
+            cmd_inutilizar(args)
+        return inut
+
+    def test_nfce_sem_justificativa_usa_padrao(self, empresa_sul):
+        from nfe_sync.commands.inutilizacao import JUSTIFICATIVA_PADRAO_NFCE
+        args = _make_args(empresa_sul)
+        args.justificativa = None
+        args.modelo = "nfce"
+        inut = self._rodar(empresa_sul, args)
+        assert inut.call_args.args[4] == JUSTIFICATIVA_PADRAO_NFCE
+        assert JUSTIFICATIVA_PADRAO_NFCE == "Falha no envio da NFC-e, outra numeracao foi utilizada"
+
+    def test_nfce_com_justificativa_mantem_a_informada(self, empresa_sul):
+        args = _make_args(empresa_sul)
+        args.modelo = "nfce"
+        inut = self._rodar(empresa_sul, args)
+        assert inut.call_args.args[4] == "Numeracao nao utilizada no sistema"
+
+    def test_nfe_sem_justificativa_recusa(self, empresa_sul):
+        from nfe_sync.commands.inutilizacao import cmd_inutilizar
+        args = _make_args(empresa_sul)
+        args.justificativa = None
+        args.modelo = "nfe"
+        with patch("nfe_sync.commands.inutilizacao._carregar", return_value=(empresa_sul, {})), \
+             patch("nfe_sync.inutilizacao.inutilizar") as inut:
+            with pytest.raises(SystemExit) as exc:
+                cmd_inutilizar(args)
+        assert exc.value.code == 2
+        inut.assert_not_called()
